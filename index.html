@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Property Finder (Leaflet)</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      height: 100vh;
+      background: #f9fafc;
+    }
+
+    #sidebar {
+      width: 320px;
+      padding: 16px;
+      box-sizing: border-box;
+      border-right: 1px solid #ddd;
+      overflow: auto;
+      background: white;
+      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.05);
+      z-index: 10;
+    }
+
+    #map {
+      flex: 1;
+    }
+
+    h2, h3 {
+      margin-top: 0;
+    }
+
+    .prop {
+      border: 1px solid #eee;
+      padding: 8px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: white;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+      transition: all 0.3s ease;
+      animation: fadeIn 0.4s ease forwards;
+    }
+
+    .prop:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .prop img {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 6px;
+      transition: transform 0.3s ease;
+    }
+
+    .prop img:hover {
+      transform: scale(1.03);
+    }
+
+    label {
+      display: block;
+      margin-top: 8px;
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #2b7cff;
+      cursor: pointer;
+    }
+
+    .controls {
+      margin-bottom: 12px;
+    }
+
+    button {
+      background: #2b7cff;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    button:hover {
+      background: #1a5ed8;
+      box-shadow: 0 2px 6px rgba(43, 124, 255, 0.4);
+      transform: translateY(-2px);
+    }
+
+    #resetBtn {
+      background: #888;
+    }
+
+    #resetBtn:hover {
+      background: #666;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Popup animation */
+    .leaflet-popup-content-wrapper {
+      border-radius: 8px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+      animation: popupFade 0.3s ease forwards;
+      transform-origin: center;
+    }
+
+    @keyframes popupFade {
+      from {
+        opacity: 0;
+        transform: scale(0.8);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    /* Marker fade in */
+    .leaflet-marker-icon {
+      animation: markerPop 0.5s ease forwards;
+    }
+
+    @keyframes markerPop {
+      from { transform: scale(0.5); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    #listings {
+      animation: fadeIn 0.4s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="sidebar">
+    <h2>🏠 Property Finder</h2>
+
+    <div class="controls">
+      <label>Price (max): <span id="priceLabel">₹5000</span></label>
+      <input id="priceRange" type="range" min="0" max="20000" step="500" value="5000" />
+    </div>
+
+    <div class="controls">
+      <label>Type</label>
+      <select id="typeSelect">
+        <option value="all">All</option>
+        <option value="apartment">Apartment</option>
+        <option value="house">House</option>
+        <option value="studio">Studio</option>
+      </select>
+    </div>
+
+    <div class="controls">
+      <button id="applyBtn">Apply Filters</button>
+      <button id="resetBtn" style="margin-left:8px;">Reset</button>
+    </div>
+
+    <h3>Listings</h3>
+    <div id="listings"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    const properties = [
+      { id:1, lat:14.8035, lng:74.1290, price:3500, photo:"https://picsum.photos/seed/1/400/240", type:"apartment", title:"Cozy apartment near beach" },
+      { id:2, lat:14.8060, lng:74.1340, price:8000, photo:"https://picsum.photos/seed/2/400/240", type:"house", title:"Family house with garden" },
+      { id:3, lat:14.8000, lng:74.1200, price:2000, photo:"https://picsum.photos/seed/3/400/240", type:"studio", title:"Small studio perfect for 1" },
+      { id:4, lat:14.8100, lng:74.1250, price:12000, photo:"https://picsum.photos/seed/4/400/240", type:"house", title:"Luxury villa" },
+      { id:5, lat:14.8040, lng:74.1220, price:4500, photo:"https://picsum.photos/seed/5/400/240", type:"apartment", title:"Modern apartment" }
+    ];
+
+    const map = L.map('map').setView([14.804, 74.125], 14);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const markers = L.layerGroup().addTo(map);
+
+    function renderMarkers(arr) {
+      markers.clearLayers();
+      arr.forEach(p => {
+        const marker = L.marker([p.lat, p.lng]);
+        const popupHtml = `
+          <div style="width:220px">
+            <strong>${p.title}</strong><br/>
+            <img src="${p.photo}" style="width:100%; height:110px; object-fit:cover; margin-top:6px; border-radius:6px;"/>
+            <div style="margin-top:6px">₹${p.price} · ${p.type}</div>
+          </div>
+        `;
+        marker.bindPopup(popupHtml);
+        marker.addTo(markers);
+      });
+      if (arr.length) {
+        const group = L.featureGroup(arr.map(p => L.marker([p.lat, p.lng])));
+        map.fitBounds(group.getBounds().pad(0.2));
+      }
+    }
+
+    function renderListings(arr) {
+      const container = document.getElementById('listings');
+      container.innerHTML = '';
+      if (!arr.length) {
+        container.innerHTML = '<p>No properties match the filters.</p>';
+        return;
+      }
+      arr.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'prop';
+        div.innerHTML = `
+          <img src="${p.photo}" alt="${p.title}" />
+          <h4 style="margin:8px 0 4px">${p.title}</h4>
+          <div>₹${p.price} · ${p.type}</div>
+          <button style="margin-top:8px" data-id="${p.id}">View on map</button>
+        `;
+        container.appendChild(div);
+
+        div.querySelector('button').addEventListener('click', () => {
+          map.setView([p.lat, p.lng], 17);
+          markers.eachLayer(layer => {
+            const latlng = layer.getLatLng();
+            if (latlng.lat === p.lat && latlng.lng === p.lng) {
+              layer.openPopup();
+            }
+          });
+        });
+      });
+    }
+
+    function applyFilters() {
+      const maxPrice = parseInt(document.getElementById('priceRange').value, 10);
+      const type = document.getElementById('typeSelect').value;
+
+      let result = properties.filter(p => p.price <= maxPrice);
+      if (type !== 'all') result = result.filter(p => p.type === type);
+
+      renderMarkers(result);
+      renderListings(result);
+    }
+
+    document.getElementById('priceRange').addEventListener('input', (e) => {
+      document.getElementById('priceLabel').textContent = '₹' + e.target.value;
+    });
+
+    document.getElementById('applyBtn').addEventListener('click', applyFilters);
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      document.getElementById('priceRange').value = 5000;
+      document.getElementById('priceLabel').textContent = '₹5000';
+      document.getElementById('typeSelect').value = 'all';
+      applyFilters();
+    });
+
+    applyFilters();
+  </script>
+
+</body>
+</html>
